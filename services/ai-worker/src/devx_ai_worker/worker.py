@@ -333,4 +333,11 @@ async def run_worker() -> None:
 
 def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
-    asyncio.run(run_worker())
+    # Psycopg async connections require a selector loop on Windows; using this
+    # loop factory also keeps the same entry point portable to Unix hosts.
+    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+        runner.run(run_worker())
+
+
+if __name__ == "__main__":
+    main()
