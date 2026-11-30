@@ -89,7 +89,7 @@ and badge compete for one line, so long values wrap badly.
 
 Proposed item layout (name and contact on separate lines; badge pinned right):
 
-```
+```text
 Delivery to parents
 Review the saved parent contacts before preparing a delivery draft.
 12 of 16 parents have contact details   ▓▓▓▓▓▓▓▓▓▓▓░░░░
