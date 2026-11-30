@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import type { QuizQuestion } from "@devx/ai";
 import type { Navigate } from "./App";
-import { dateKey, seedRecords, type SchoolRecords } from "./records";
+import { dateKey } from "./records";
+import { buildReport } from "./report";
+import { migrateSchoolState, seedSchoolState, type SchoolState } from "./school";
 
 export const school = "DevX Demo School";
 export const money = (amount: number) => `GH₵ ${amount.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-export const subjects = ["Mathematics", "English Language", "Integrated Science", "Social Studies", "ICT"];
 export const questions: QuizQuestion[] = [
   { question: "What is a force?", options: ["A push or a pull", "The size of an object", "A type of energy", "The temperature of an object"], answerIndex: 0 },
   { question: "Which unit is used to measure force?", options: ["Joule (J)", "Newton (N)", "Watt (W)", "Metre (m)"], answerIndex: 1 },
@@ -26,9 +27,10 @@ export const initialProducts: Product[] = [
   { id: 2, name: "Exercise books", price: 30, stock: 120, kind: "books" },
   { id: 3, name: "Sportswear", price: 95, stock: 5, kind: "sports" },
 ];
-export interface DemoState extends SchoolRecords { completed: number[]; quizScore: number | null; fees: number[]; products: Product[]; orders: Order[]; balance: number; drafts: QuizQuestion[]; published: boolean }
-export function initialDemo(): DemoState { return { ...seedRecords(), completed: [0, 1], quizScore: null, fees: [1200, 100, 80, 120], products: initialProducts, orders: [{ id: 1002, item: "School uniform", collected: false }, { id: 1001, item: "Exercise books", collected: true }], balance: 650, drafts: [], published: false }; }
-const storageKey = "devx-education-demo-v1";
+export interface DemoState extends SchoolState { completed: number[]; quizScore: number | null; fees: number[]; products: Product[]; orders: Order[]; drafts: QuizQuestion[]; published: boolean }
+export function initialDemo(): DemoState { return { ...seedSchoolState(), completed: [0, 1], quizScore: null, fees: [1200, 100, 80, 120], products: initialProducts, orders: [{ id: 1002, item: "School uniform", collected: false }, { id: 1001, item: "Exercise books", collected: true }], balance: 650, drafts: [], published: false }; }
+const storageKey = "devx-education-demo-v2";
+const legacyStorageKey = "devx-education-demo-v1";
 const nonnegative = (n: number) => Number.isFinite(n) && n >= 0;
 const validDate = (value: string) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 const validId = (id: number) => Number.isSafeInteger(id) && id > 0;
@@ -36,13 +38,14 @@ const lessonId = (id: number) => Number.isInteger(id) && id >= 0 && id < lessons
 function readDemo(): DemoState {
   const initial = initialDemo();
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as DemoState | null;
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? localStorage.getItem(legacyStorageKey) ?? "null") as DemoState | null;
     if (saved && Array.isArray(saved.completed) && saved.completed.every(Number.isInteger)
       && Array.isArray(saved.fees) && saved.fees.length === 4 && saved.fees.every(n => Number.isFinite(n) && n >= 0)
       && Array.isArray(saved.products) && saved.products.every(p => validId(p.id) && typeof p.name === "string" && nonnegative(p.price) && Number.isInteger(p.stock) && nonnegative(p.stock) && ["uniform", "books", "sports", "other"].includes(p.kind))
       && Array.isArray(saved.orders) && saved.orders.every(o => validId(o.id) && typeof o.item === "string" && typeof o.collected === "boolean")
       && nonnegative(saved.balance) && Array.isArray(saved.drafts) && saved.drafts.every(q => typeof q.question === "string" && Array.isArray(q.options) && q.options.length > 1 && q.options.every(o => typeof o === "string") && Number.isInteger(q.answerIndex) && q.answerIndex >= 0 && q.answerIndex < q.options.length)) {
-      const next = { ...initial, ...saved, completed: [...new Set(saved.completed.filter(n => n >= 0 && n < lessons.length))] };
+      const migrated = migrateSchoolState(saved, initial);
+      const next = { ...initial, ...saved, ...migrated, completed: [...new Set(saved.completed.filter(n => n >= 0 && n < lessons.length))] };
       for (const key of ["students", "study", "payments", "attempts"] as const) if (!Array.isArray(next[key])) Object.assign(next, { [key]: initial[key] });
       if (!next.students.every(s => validId(s.id) && typeof s.name === "string" && typeof s.className === "string" && nonnegative(s.progress) && s.progress <= 100 && nonnegative(s.attendance) && s.attendance <= 100 && (s.contact === null || typeof s.contact === "string"))) next.students = initial.students;
       if (!next.study.every(s => typeof s.id === "string" && validId(s.studentId) && lessonId(s.lessonId) && validDate(s.date) && nonnegative(s.minutes))) next.study = initial.study;
@@ -93,14 +96,15 @@ export function download(name: string, content: string, type = "text/csv;charset
   const link = document.createElement("a"); link.href = url; link.download = name; link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-// Text-only PDF for the sample report, without a PDF library dependency.
-export function downloadReport(term = "Term 1", className = "JHS 2") {
-  const lines = ["DevX Education - School report", `${term}, ${className}, 2026`, "Student: Student 2", "Position: 4 of 34 | Attendance: 58 of 60 days", "", "Subject                         Class  Exam  Total  Grade", ...subjects.map((s, i) => `${s.padEnd(32)}${[27, 24, 26, 25, 28][i]}     ${[58, 52, 55, 54, 60][i]}    ${[85, 76, 81, 79, 88][i]}     ${i === 1 || i === 3 ? "B2" : "A1"}`), "", "Average: 81.8%", "Teacher: A strong term. Keep practising regularly.", "Head: Well done. Keep up the good work.", "", "Frontend preview - sample data"];
-  const stream = `BT /F1 11 Tf 50 780 Td 18 TL ${lines.map((line, i) => `${i ? "T* " : ""}(${line.replace(/[\\()]/g, "\\$&")}) Tj`).join("\n")} ET`;
-  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>", `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];
-  let pdf = "%PDF-1.4\n"; const offsets = [0];
-  objects.forEach((obj, i) => { offsets.push(pdf.length); pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`; });
-  const start = pdf.length;
-  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map(n => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`;
-  download("student-report.pdf", pdf, "application/pdf");
+export function downloadBytes(name: string, bytes: Uint8Array, type = "application/pdf") {
+  const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type }));
+  const link = document.createElement("a"); link.href = url; link.download = name; link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+// Styled vector report card. `pdf.ts` is imported on demand so pdf-lib (and its
+// ~420 kB chunk) stays off first load; `report.ts` is a static import because the
+// report screen already loads it, so a dynamic import would only add a warning.
+export async function downloadReport(state: SchoolState, studentId: number, term: string, schoolName = state.schoolName) {
+  const { renderReportPdf } = await import("./pdf");
+  downloadBytes("student-report.pdf", await renderReportPdf(buildReport({ ...state, schoolName }, studentId, term)));
 }
