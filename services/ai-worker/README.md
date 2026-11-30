@@ -23,9 +23,10 @@ short-lived input, recheck the user's current school/course/lesson
 authorization, and hydrate `authorized_context` before
 dispatching a handler. The `ai_tasks` lifecycle table, durable queue,
 education enqueue RPC, worker consumer, lesson authorization, retry handling,
-and result persistence are implemented. The worker is mock-provider-only;
-production provider approval, frontend status/result integration, orphan-input
-cleanup, and deployment packaging remain to be done.
+and result persistence are implemented. The worker supports the deterministic
+mock provider and an opt-in OpenAI-compatible provider adapter. Provider
+approval, frontend status/result integration, orphan-input cleanup, and
+deployment packaging remain to be done.
 
 LlamaIndex Workflow state is currently in memory for one execution. The
 Supabase queue and task record are intended to provide durable task delivery
@@ -57,13 +58,27 @@ lesson explanation and quiz drafting through LlamaIndex with the deterministic
 mock provider. They do not connect to Supabase or send lesson data to an
 external model.
 
-Expected result includes `status: succeeded` and a mock explanation. The AI
-dependency is `llama-index-core`, which provides LlamaIndex Workflows;
-`psycopg` connects the worker to Supabase Postgres. Provider integrations are
-intentionally absent until a model provider is approved.
+Expected result includes `status: succeeded` and a mock explanation. The
+`llama-index-core` dependency provides LlamaIndex Workflows; `psycopg` connects
+the worker to Supabase Postgres; and the `openai` package supplies the
+OpenAI-compatible Chat Completions client.
 
-The scaffold defaults to `AI_PROVIDER=mock`. The factory rejects any other
-provider value until a real adapter is deliberately added.
+The scaffold defaults to `AI_PROVIDER=mock`. To opt in to the compatible
+adapter, set these variables in the worker's server-side environment:
+
+```powershell
+$env:AI_PROVIDER = "openai_compatible"
+$env:OPENAI_API_KEY = "your-server-side-key"
+$env:AI_MODEL = "your-model-name"
+$env:OPENAI_BASE_URL = "https://api.example.com/v1" # optional for OpenAI itself
+```
+
+`OPENAI_BASE_URL` lets the OpenAI SDK target another service that implements
+the compatible Chat Completions API. Keep the key out of browser and Edge
+Function configuration. Only enable this adapter after approving the model
+provider and its data handling; do not send names or other personal data to a
+free-tier provider. Provider responses still pass through the education
+feature's output validation before a task completes.
 
 ## Run the Supabase queue consumer
 

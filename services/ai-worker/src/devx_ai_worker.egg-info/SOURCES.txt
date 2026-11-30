@@ -18,3 +18,7 @@ src/devx_ai_worker/providers/__init__.py
 src/devx_ai_worker/providers/base.py
 src/devx_ai_worker/providers/factory.py
 src/devx_ai_worker/providers/mock.py
+src/devx_ai_worker/providers/openai_compatible.py
+tests/test_education_worker.py
+tests/test_education_workflow_integration.py
+tests/test_openai_compatible_provider.py
