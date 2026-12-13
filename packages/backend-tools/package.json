@@ -9,7 +9,7 @@
     "test:education-ai": "cd ../.. && deno test --config supabase/functions/education-ai/deno.json --allow-env supabase/functions/tests/education-ai_test.ts"
   },
   "devDependencies": {
-    "deno": "2.9.6",
-    "supabase": "3.2.0"
+    "deno": "2.9.9",
+    "supabase": "3.6.0"
   }
 }
